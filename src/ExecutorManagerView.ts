@@ -17,10 +17,13 @@ export default class ExecutorManagerView extends ItemView {
 
 		this.executors = executors;
 
-		this.executors.on("add", (executor) => {
-			this.addExecutorElement(executor);
-		});
+		this.executors.on("add", this.onExecutorAdded);
 	}
+
+	/** Kept as a field so it can be unregistered in onClose(). */
+	private onExecutorAdded = (executor: Executor) => {
+		this.addExecutorElement(executor);
+	};
 
 	/**
 	 * Open the view. Ensure that there may only be one view at a time.
@@ -68,15 +71,17 @@ export default class ExecutorManagerView extends ItemView {
 		this.list = document.createElement("ul");
 		container.appendChild(document.createElement("div")).appendChild(this.list);
 
+		// The empty-state element must exist before executors are added: addExecutorElement() updates it.
+		this.addEmptyState();
+
 		for (const executor of this.executors) {
 			this.addExecutorElement(executor);
 		}
-
-		this.addEmptyState();
 	}
 
 	async onClose() {
-
+		// Stop listening, otherwise a closed view keeps reacting to new executors (and may throw).
+		this.executors.off("add", this.onExecutorAdded);
 	}
 
 	/**
@@ -96,6 +101,8 @@ export default class ExecutorManagerView extends ItemView {
 	 * If the list of runtimes is empty, then show the empty-state; otherwise, hide it.
 	 */
 	private updateEmptyState() {
+		// The view may not be rendered (yet / anymore); there is nothing to update then.
+		if (!this.list || !this.emptyStateElement) return;
 		if (this.list.childElementCount == 0) {
 			this.emptyStateElement.style.display = "block";
 		} else {
@@ -109,6 +116,7 @@ export default class ExecutorManagerView extends ItemView {
 	 * @param executor an executor to create a manager widget for
 	 */
 	private addExecutorElement(executor: Executor) {
+		if (!this.list) return; // view not rendered yet; onOpen() adds all existing executors
 		const li = document.createElement("li");
 
 		const simpleName = basename(executor.file);
