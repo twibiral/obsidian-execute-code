@@ -7,6 +7,7 @@ import {LanguageId} from "src/main";
 import { ExecutorSettings } from "../settings/Settings.js";
 import windowsPathToWsl from "../transforms/windowsPathToWsl.js";
 import { error } from "console";
+import killWithChildren from "./killWithChildren.js";
 
 export default class NonInteractiveCodeExecutor extends Executor {
 	usesShell: boolean
@@ -110,8 +111,8 @@ export default class NonInteractiveCodeExecutor extends Executor {
 
 		// Kill process on clear
 		outputter.killBlock = () => {
-			// Kill the process
-			child.kill('SIGINT');
+			// Kill the process and all of its children (e.g. a launcher that spawns the real interpreter)
+			killWithChildren(child.pid);
 		}
 
 		this.stdoutCb = (data) => {

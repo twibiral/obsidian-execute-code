@@ -83,6 +83,9 @@ export class Outputter extends EventEmitter {
 	 */
 	killBlock(subprocesses?: Set<ChildProcess>) { }
 
+	/** Set by executors that can stop a running block when the user clicks the spinner. */
+	stopHandler?: () => void;
+
 	/**
 	 * Hides the output and clears the log. Visually, restores the code block to its initial state.
 	 */
@@ -254,7 +257,7 @@ export class Outputter extends EventEmitter {
 		this.loadStateIndicatorElement.classList.add("load-state-indicator");
 
 		// Kill code block on clicking load state indicator
-		this.loadStateIndicatorElement.addEventListener('click', () => this.killBlock(this.runningSubprocesses));
+		this.loadStateIndicatorElement.addEventListener('click', () => this.stopHandler ? this.stopHandler() : this.killBlock(this.runningSubprocesses));
 
 		this.getParentElement().parentElement.appendChild(this.loadStateIndicatorElement);
 	}
