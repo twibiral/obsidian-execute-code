@@ -32,11 +32,10 @@ export default abstract class ReplExecutor extends AsyncExecutor {
 		// {env: process.env} is used to ensure that the environment variables are passed to the REPL.
         this.process = spawn(path, args, {env: process.env});
 
-        this.process.on("close", () => {
-            this.emit("close");
-            new Notice("Runtime exited");
-            this.process = null;
-        });
+        // 'exit' fires when the process dies; 'close' only after all its stdio pipes are closed,
+        // which may never happen if a grandchild keeps them open. Handle whichever comes first.
+        this.process.on("exit", () => this.onRuntimeGone());
+        this.process.on("close", () => this.onRuntimeGone());
         this.process.on("error", (err: any) => {
             this.notifyError(settings.pythonPath, args.join(" "), "", err, undefined, "Error launching process: " + err);
             this.stop();
@@ -70,6 +69,10 @@ export default abstract class ReplExecutor extends AsyncExecutor {
 
             outputter.clear();
 
+            // Clicking the spinner stops the whole runtime (kills the process tree).
+            // Set after clear(), because clear() must not kill the runtime on re-runs.
+            outputter.stopHandler = () => { void this.stop(); };
+
             outputter.on("data", (data: string) => {
                 this.process.stdin.write(data);
             });
@@ -83,6 +86,7 @@ export default abstract class ReplExecutor extends AsyncExecutor {
                     this.process.stdout.removeListener("data", writeToStdout)
                     this.process.stderr.removeListener("data", writeToStderr);
                     this.process.removeListener("close", resolve);
+                    outputter.stopHandler = undefined;
                     outputter.write(str);
 
                     resolve();
@@ -97,21 +101,29 @@ export default abstract class ReplExecutor extends AsyncExecutor {
                 );
             }
 
-            this.process.on("close", resolve);
+            this.process.on("close", () => { outputter.stopHandler = undefined; resolve(); });
 
             this.process.stdout.on("data", writeToStdout);
             this.process.stderr.on("data", writeToStderr);
         });
     }
     
+    private runtimeGone = false;
+
+    /** Idempotent: announces that the runtime is gone, so queued jobs and the UI can finish. */
+    private onRuntimeGone() {
+        if (this.runtimeGone) return;
+        this.runtimeGone = true;
+        this.process = null;
+        this.emit("close");
+        new Notice("Runtime exited");
+    }
+
     stop(): Promise<void> {
-        return new Promise((resolve, _reject) => {
-            this.process.on("close", () => {
-                resolve();
-            });            
-            
-            killWithChildren(this.process.pid);
-            this.process = null;
-        });
+        const proc = this.process;
+        if (proc) killWithChildren(proc.pid);
+        // Do not wait for the 'close' event, it may never come. The process tree is already killed.
+        this.onRuntimeGone();
+        return Promise.resolve();
     }
 }

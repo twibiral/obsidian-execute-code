@@ -199,11 +199,15 @@ function runCode(cmd: string, cmdArgs: string, ext: string, block: CodeBlockCont
     if (!useShell) block.outputter.startBlock();
 
     const executor = block.executors.getExecutorFor(block.markdownFile, block.language, useShell);
-    executor.run(block.srcCode, block.outputter, cmd, cmdArgs, ext).then(() => {
+    const finish = () => {
         block.button.className = buttonClass;
         if (!useShell) {
             block.outputter.closeInput();
             block.outputter.finishBlock();
         }
-    });
+    };
+    // Always leave the "running" state, also when the run fails or is aborted.
+    executor.run(block.srcCode, block.outputter, cmd, cmdArgs, ext)
+        .catch((err: unknown) => block.outputter.writeErr(String(err)))
+        .then(finish);
 }
