@@ -76,7 +76,14 @@ export default class ExecutorContainer extends EventEmitter implements Iterable<
 	 */
 	private setExecutorInExecutorsObject(file: string, language: LanguageId, needsShell: boolean) {
 		const exe = this.createExecutorFor(file, language, needsShell);
-		if (!(exe instanceof NonInteractiveCodeExecutor)) this.emit("add", exe);
+		if (!(exe instanceof NonInteractiveCodeExecutor)) {
+			// A broken listener (e.g. the runtime manager view) must never prevent code from running.
+			try {
+				this.emit("add", exe);
+			} catch (err) {
+				console.error("Execute Code: a listener for a new executor failed:", err);
+			}
+		}
 		exe.on("close", () => {
 			delete this.executors[language][file];
 		});
